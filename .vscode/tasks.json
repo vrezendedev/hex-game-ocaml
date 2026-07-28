@@ -1,0 +1,10 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Run Executable",
+      "type": "shell",
+      "command": "${workspaceFolder}/_build/default/bin/main.exe"
+    }
+  ]
+}
