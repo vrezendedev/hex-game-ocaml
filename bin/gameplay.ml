@@ -25,7 +25,7 @@ module Unit : Game.GameUnit = struct
           Game.State.add_to_entities updt_ls
             (World.Entities.Entity.create_with_attribute
                ~id:(List.length updt_ls.entities)
-               ~kind:World.Entities.EntityKind.Hex
+               ~parent:None ~kind:World.Entities.EntityKind.Hex ~order:0
                ~attribute:
                  (World.Entities.EntityAttributes.get_random_attribute ())
                ~x:(x_offset + (Boards.hex_width * ind) + (ind * 16))
@@ -44,6 +44,7 @@ module Unit : Game.GameUnit = struct
             List.find_opt
               (fun (en : World.Entities.Entity.t) ->
                 en.kind = World.Entities.EntityKind.Hex
+                && Option.is_none en.parent
                 && Math.Hex.point_in_hex_int mouse_x mouse_y en.x en.y en.w)
               s.entities
           else None
@@ -53,9 +54,40 @@ module Unit : Game.GameUnit = struct
         let is_down = Raylib.is_mouse_button_down Raylib.MouseButton.Left in
         let entity =
           if is_down then Some { selected with x = mouse_x; y = mouse_y }
-          else None (*@todo handle drop here*)
+          else None
         in
-        { s with entity }
+        let entities =
+          match entity with
+          | Some _ -> s.entities
+          | None -> (
+              let target_tile =
+                List.find_opt
+                  (fun (en : World.Entities.Entity.t) ->
+                    en.kind = World.Entities.EntityKind.Tile
+                    && Math.Hex.point_in_hex_int mouse_x mouse_y en.x en.y en.w)
+                  s.entities
+              in
+              match target_tile with
+              | Some tile ->
+                  let target_has_children =
+                    World.Entities.Entity.count_children tile s.entities > 0
+                  in
+                  if target_has_children then s.entities
+                  else
+                    {
+                      selected with
+                      x = tile.x;
+                      y = tile.y;
+                      parent = Some tile.id;
+                      order = 1;
+                    }
+                    :: List.filter
+                         (fun (en : World.Entities.Entity.t) ->
+                           en.id <> selected.id)
+                         s.entities
+              | None -> s.entities)
+        in
+        { s with entity; entities }
 
   let ongoing (s : Game.State.t) =
     let mouse_pos = Raylib.get_mouse_position () in
@@ -64,7 +96,11 @@ module Unit : Game.GameUnit = struct
     let hexes =
       List.fold_left
         (fun acc (en : World.Entities.Entity.t) ->
-          if en.kind = World.Entities.EntityKind.Hex then acc + 1 else acc)
+          if
+            en.kind = World.Entities.EntityKind.Hex
+            && not (Option.is_some en.parent)
+          then acc + 1
+          else acc)
         0 s.entities
     in
     let ls =
@@ -78,12 +114,24 @@ module Unit : Game.GameUnit = struct
           (fun (en : World.Entities.Entity.t) ->
             match en.kind with
             | World.Entities.EntityKind.Tile ->
+                let is_hovered =
+                  Math.Hex.point_in_hex_int mouse_x mouse_y en.x en.y en.w
+                and children_count =
+                  World.Entities.Entity.count_children en ls.entities
+                in
+                let has_children = children_count > 0 in
                 {
                   en with
                   color =
-                    (if Math.Hex.point_in_hex_int mouse_x mouse_y en.x en.y en.w
-                     then Raylib.Color.red
-                     else Raylib.Color.gray);
+                    (match ls.entity with
+                    | Some entity ->
+                        if not has_children then
+                          if is_hovered then Raylib.Color.red
+                          else Raylib.Color.orange
+                        else Raylib.Color.gray
+                    | None ->
+                        if is_hovered && not has_children then Raylib.Color.red
+                        else Raylib.Color.gray);
                 }
             | World.Entities.EntityKind.Hex -> en)
           ls.entities;
@@ -101,9 +149,15 @@ module Unit : Game.GameUnit = struct
       match s.entity with None -> -1 | Some selected -> selected.id
     in
     let draw = World.Entities.Entity.draw ~vec:vec2 in
+    let sorted =
+      List.sort
+        (fun (a : World.Entities.Entity.t) (b : World.Entities.Entity.t) ->
+          a.order - b.order)
+        s.entities
+    in
     List.iter
       (fun (en : World.Entities.Entity.t) ->
         if en.id = selected_id then () else draw en)
-      s.entities;
+      sorted;
     match s.entity with None -> () | Some selected -> draw selected
 end

@@ -42,6 +42,8 @@ end
 module Entity = struct
   type t = {
     id : int;
+    parent : int option;
+    order : int;
     kind : EntityKind.t;
     attribute : EntityAttributes.t;
     x : int;
@@ -51,22 +53,29 @@ module Entity = struct
     color : Raylib.Color.t;
   }
 
-  let create ~id ~kind ~attribute ~x ~y ~w ~h ~color =
-    { id; kind; attribute; x; y; w; h; color }
+  let create ~id ~parent ~order ~kind ~attribute ~x ~y ~w ~h ~color =
+    { id; order; parent; kind; attribute; x; y; w; h; color }
 
-  let create_with_attribute ~id ~kind ~attribute ~x ~y ~w ~h =
-    create ~id ~kind ~attribute ~x ~y ~w ~h ~color:Raylib.Color.white
+  let create_with_attribute ~id ~parent ~order ~kind ~attribute ~x ~y ~w ~h =
+    create ~id ~parent ~order ~kind ~attribute ~x ~y ~w ~h
+      ~color:Raylib.Color.white
 
-  let create_attributeless ~id ~kind ~x ~y ~w ~h ~color =
-    create ~id ~kind ~attribute:EntityAttributes.Invalid ~x ~y ~w ~h ~color
+  let create_attributeless ~id ~parent ~order ~kind ~x ~y ~w ~h ~color =
+    create ~id ~parent ~order ~kind ~attribute:EntityAttributes.Invalid ~x ~y ~w
+      ~h ~color
+
+  let count_children en ens =
+    List.fold_left
+      (fun acc (l_en : t) ->
+        match l_en.parent with
+        | Some parent_id -> if en.id = parent_id then acc + 1 else acc
+        | None -> acc)
+      0 ens
 
   let draw el ~vec =
     Math.Vec2.set_x_y_from_int vec el.x el.y;
     match el.kind with
-    | Tile ->
-        Graphics.Draw.hex_line vec (float_of_int el.w) el.color;
-        let id = string_of_int el.id in
-        Raylib.draw_text id el.x el.y 16 Raylib.Color.red
+    | Tile -> Graphics.Draw.hex_line vec (float_of_int el.w) el.color
     | Hex ->
         Graphics.Draw.hex vec (float_of_int el.w)
           (EntityAttributes.get_attribute_color el.attribute)

@@ -6,7 +6,7 @@ let half_hex_height = hex_height / 2
 
 let add_tile s id x y sz =
   Game.State.add_to_entities s
-    (World.Entities.Entity.create_attributeless ~id
+    (World.Entities.Entity.create_attributeless ~id ~parent:None ~order:0
        ~kind:World.Entities.EntityKind.Tile ~x ~y ~w:sz ~h:sz
        ~color:Raylib.Color.gray)
 
