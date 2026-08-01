@@ -1,6 +1,7 @@
 open Raylib
 
 let default_rot = 30.
+
 let hex_inradius r = sqrt 3. /. 2. *. r
 
 let hex_width ?(rot = default_rot) r =
@@ -26,8 +27,7 @@ let point_in_hex ?(rot = default_rot) px py x y r =
   within 0 && within 1 && within 2
 
 let point_in_hex_int ?(rot = default_rot) px py x y r =
-  point_in_hex ~rot (float_of_int px) (float_of_int py) (float_of_int x)
-    (float_of_int y) (float_of_int r)
+  point_in_hex ~rot px py (float_of_int x) (float_of_int y) (float_of_int r)
 
 let hex_to_axial ind cols =
   let col = ind mod cols and row = ind / cols in

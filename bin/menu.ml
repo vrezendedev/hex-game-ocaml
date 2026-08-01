@@ -17,40 +17,40 @@ module Unit : Game.GameUnit = struct
            ~label:(get_menu_button_label i) ~font_size:16
            ~font_color:Raylib.Color.white)
     in
+    Flow.Repeat.fold 1 s add_button |> Game.State.to_ongoing
 
-    let ls = Flow.Repeat.fold 1 s add_button in
-    { ls with ctx_state = Game.ContextsStates.Ongoing }
+  let refresh (s : Game.State.t) = Game.State.reset_ui s |> load
 
-  let refresh (s : Game.State.t) =
-    let ls = { s with element = None; elements = [] } in
-    load ls
+  let on_menu_button_pressed (el : World.Ui.Element.t) s =
+    Raylib.set_mouse_cursor Raylib.MouseCursor.Default;
+    match el.label with
+    | Some txt -> (
+        match txt with
+        | "Play" -> Game.State.create_state Game.Contexts.Gameplay
+        | _ -> { s with pressed_element = None })
+    | _ -> { s with pressed_element = None }
+
+  let update_menu_buttons (s : Game.State.t) =
+    let pressed = Raylib.is_mouse_button_pressed Raylib.MouseButton.Left
+    and mouse_pos = Raylib.get_mouse_position () in
+    let mouse_x = Raylib.Vector2.x mouse_pos |> Math.Pixel.px_from_float
+    and mouse_y = Raylib.Vector2.y mouse_pos |> Math.Pixel.px_from_float in
+    let elements =
+      World.Ui.Element.get_button_states s.elements pressed mouse_x mouse_y
+    in
+    let pressed_element = World.Ui.Element.get_element_pressed elements in
+    let mouse_cursor =
+      if World.Ui.Element.any_element_hovered elements then
+        Raylib.MouseCursor.Pointing_hand
+      else Raylib.MouseCursor.Default
+    in
+    Raylib.set_mouse_cursor mouse_cursor;
+    { s with pressed_element; elements }
 
   let ongoing (s : Game.State.t) =
-    let pressed = Raylib.is_mouse_button_pressed Raylib.MouseButton.Left in
-    let mouse_pos = Raylib.get_mouse_position () in
-    let mouse_x = Raylib.Vector2.x mouse_pos |> Math.Pixel.px_from_float in
-    let mouse_y = Raylib.Vector2.y mouse_pos |> Math.Pixel.px_from_float in
-    match s.element with
-    | Some element -> (
-        Raylib.set_mouse_cursor Raylib.MouseCursor.Default;
-        match element.label with
-        | Some txt -> (
-            match txt with
-            | "Play" -> Game.State.create_state Game.Contexts.Gameplay
-            | _ -> { s with element = None })
-        | _ -> { s with element = None })
-    | None ->
-        let elements =
-          World.Ui.Element.get_button_states s.elements pressed mouse_x mouse_y
-        in
-        let element = World.Ui.Element.get_element_pressed elements in
-        let mouse_cursor =
-          if World.Ui.Element.any_element_hovered elements then
-            Raylib.MouseCursor.Pointing_hand
-          else Raylib.MouseCursor.Default
-        in
-        Raylib.set_mouse_cursor mouse_cursor;
-        { s with element; elements }
+    match s.pressed_element with
+    | Some focused -> on_menu_button_pressed focused s
+    | None -> update_menu_buttons s
 
   let update (s : Game.State.t) =
     match s.ctx_state with

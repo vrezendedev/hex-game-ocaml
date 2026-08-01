@@ -62,20 +62,20 @@ module Element = struct
   let create ~kind ~x ~y ~w ~h ~color =
     create_labeled ~label:None ~font_size:0 ~font_color:Raylib.Color.white
 
-  let get_element_pressed els =
+  let get_element_pressed lst =
     if Raylib.is_mouse_button_released Raylib.MouseButton.Left then
-      List.find_opt (fun el -> el.state = ElementsState.Pressed) els
+      List.find_opt (fun el -> el.state = ElementsState.Pressed) lst
     else None
 
-  let any_element_hovered els =
+  let any_element_hovered lst =
     List.exists
       (fun el ->
         match el.state with
         | ElementsState.Idle -> false
         | ElementsState.Hovered | ElementsState.Pressed -> true)
-      els
+      lst
 
-  let get_button_states els pressed mouse_x mouse_y =
+  let get_button_states lst pressed mouse_x mouse_y =
     List.map
       (fun el ->
         match el.kind with
@@ -84,7 +84,7 @@ module Element = struct
               { el with state = ElementsState.Pressed }
             else { el with state = ElementsState.Hovered }
         | ElementsKind.Button -> { el with state = ElementsState.Idle })
-      els
+      lst
 
   let draw el =
     match el.kind with

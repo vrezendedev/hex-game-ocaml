@@ -8,22 +8,18 @@ let setup () =
   Game.State.create_state Game.Contexts.Menu
 
 let update (s : Game.State.t) =
-  let ls =
-    {
-      s with
-      ctx_state =
-        (if Raylib.is_window_resized () then Game.ContextsStates.Refresh
-         else s.ctx_state);
-    }
-  in
+  let s = if Raylib.is_window_resized () then Game.State.to_refresh s else s in
   match s.ctx with
-  | Menu -> Menu.Unit.update ls
-  | Gameplay -> Gameplay.Unit.update ls
+  | Menu -> Menu.Unit.update s
+  | Gameplay -> Gameplay.Unit.update s
 
 let draw (s : Game.State.t) =
   begin_drawing ();
   clear_background Color.raywhite;
-  draw_text (Printf.sprintf "FPS:%d" (get_fps ())) 2 2 18 Color.black;
+  draw_text
+    (Printf.sprintf "FPS:%d" (get_fps ()))
+    (Raylib.get_render_width () - 64)
+    2 18 Color.black;
   (match s.ctx with
   | Menu -> Menu.Unit.draw s
   | Gameplay -> Gameplay.Unit.draw s);
@@ -32,8 +28,8 @@ let draw (s : Game.State.t) =
 let rec loop (s : Game.State.t) =
   if window_should_close () then close_window ()
   else
-    let ls = update s in
-    draw ls;
-    loop ls
+    let s = update s in
+    draw s;
+    loop s
 
 let () = setup () |> loop
