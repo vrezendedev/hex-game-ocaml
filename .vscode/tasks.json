@@ -2,9 +2,9 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "Run Executable",
+      "label": "Compile and Run",
       "type": "shell",
-      "command": "${workspaceFolder}/_build/default/bin/main.exe"
+      "command": "call ${workspaceFolder}\\.bat && dune build && ${workspaceFolder}/_build/default/bin/main.exe"
     }
   ]
 }

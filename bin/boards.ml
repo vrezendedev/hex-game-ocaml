@@ -17,8 +17,8 @@ let get_board_centralized_y len =
 let add_tile s id x y radius =
   Game.State.add_to_board s
     (World.Entities.Entity.create_without_attribute ~id ~children:None
-       ~kind:World.Entities.EntityKind.Tile ~x ~y ~w:radius ~h:radius
-       ~color:Raylib.Color.gray)
+       ~interactable:true ~kind:World.Entities.EntityKind.Tile ~x ~y ~w:radius
+       ~h:radius ~color:Raylib.Color.gray)
 
 let square_board (s : Game.State.t) len ~x_offset ~y_offset =
   let column_offset = 6 in

@@ -50,6 +50,7 @@ module Entity = struct
     children : t list option;
     kind : EntityKind.t;
     attribute : EntityAttributes.t;
+    interactable : bool;
     x : int;
     y : int;
     w : int;
@@ -57,15 +58,18 @@ module Entity = struct
     color : Raylib.Color.t;
   }
 
-  let create ~id ~kind ~children ~attribute ~x ~y ~w ~h ~color =
-    { id; kind; children; attribute; x; y; w; h; color }
+  let create ~id ~kind ~children ~attribute ~interactable ~x ~y ~w ~h ~color =
+    { id; kind; children; interactable; attribute; x; y; w; h; color }
 
-  let create_with_attribute ~id ~children ~kind ~attribute ~x ~y ~w ~h =
-    create ~id ~children ~kind ~attribute ~x ~y ~w ~h ~color:Raylib.Color.white
+  let create_with_attribute ~id ~children ~kind ~attribute ~interactable ~x ~y
+      ~w ~h =
+    create ~id ~children ~kind ~attribute ~interactable ~x ~y ~w ~h
+      ~color:Raylib.Color.white
 
-  let create_without_attribute ~id ~children ~kind ~x ~y ~w ~h ~color =
-    create ~id ~children ~kind ~attribute:EntityAttributes.Invalid ~x ~y ~w ~h
-      ~color
+  let create_without_attribute ~id ~children ~kind ~interactable ~x ~y ~w ~h
+      ~color =
+    create ~id ~children ~kind ~attribute:EntityAttributes.Invalid ~interactable
+      ~x ~y ~w ~h ~color
 
   let get_entity_kind e = e.kind
 
@@ -79,24 +83,24 @@ module Entity = struct
 
   let map_children_attributes e = map_children get_entity_attribute e
 
-  let are_children_target_fields_equal f e =
-    f e |> Collections.Lst.contains_duplicates
+  let is_hovered e ~mouse_x ~mouse_y =
+    if not e.interactable then false
+    else
+      match e.kind with
+      | Hex | Tile -> Math.Hex.point_in_hex_int mouse_x mouse_y e.x e.y e.w
 
-  let is_hovered e mouse_x mouse_y =
-    match e.kind with
-    | Hex | Tile -> Math.Hex.point_in_hex_int mouse_x mouse_y e.x e.y e.w
+  let is_same ~ea eb = ea.id = eb.id
+
+  let is_not_same ~ea eb = ea.id <> eb.id
+
+  let move_to e x y = { e with x; y }
 
   let rec draw el ~vec =
     Math.Vec2.set_x_y_from_int vec el.x el.y;
     match el.kind with
     | Tile -> Graphics.Draw.hex_line vec (float_of_int el.w) el.color
-    | Hex -> (
+    | Hex ->
         Graphics.Draw.hex vec (float_of_int el.w)
           (EntityAttributes.get_attribute_color el.attribute);
-        Graphics.Draw.hex_line vec (float_of_int el.w) Raylib.Color.black;
-        match el.children with
-        | Some children ->
-            let draw_child = draw ~vec in
-            List.iter draw_child children
-        | None -> ())
+        Graphics.Draw.hex_line vec (float_of_int el.w) Raylib.Color.black
 end
