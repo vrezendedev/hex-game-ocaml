@@ -31,8 +31,11 @@ module Element = struct
     e_pos + (e_length / 2) - (lb_size / 2)
 
   let get_left e = e.x
+
   let get_right e = e.x + e.w
+
   let get_top e = e.y
+
   let get_bottom e = e.y + e.h
 
   let is_hovering x y e =
@@ -60,7 +63,8 @@ module Element = struct
     }
 
   let create ~kind ~x ~y ~w ~h ~color =
-    create_labeled ~label:None ~font_size:0 ~font_color:Raylib.Color.white
+    create_labeled ~kind ~x ~y ~w ~h ~color ~label:None ~font_size:0
+      ~font_color:Raylib.Color.white
 
   let get_element_pressed lst =
     if Raylib.is_mouse_button_released Raylib.MouseButton.Left then

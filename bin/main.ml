@@ -2,7 +2,6 @@ open Raylib
 open Math.Pixel
 
 let setup () =
-  set_config_flags Raylib.ConfigFlags.window_resizable;
   init_window 800 450 "hex-rpg";
   set_target_fps 60;
   Game.State.create_state Game.Contexts.Menu
@@ -15,7 +14,7 @@ let update (s : Game.State.t) =
 
 let draw (s : Game.State.t) =
   begin_drawing ();
-  clear_background Color.raywhite;
+  clear_background Color.lightgray;
   draw_text
     (Printf.sprintf "FPS:%d" (get_fps ()))
     (Raylib.get_render_width () - 64)

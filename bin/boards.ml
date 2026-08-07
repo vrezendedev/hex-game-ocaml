@@ -24,9 +24,9 @@ let square_board (s : Game.State.t) len ~x_offset ~y_offset =
   let column_offset = 6 in
   let s =
     Flow.Repeat.fold len s (fun s_row row ->
-        let pair = row mod 2 = 0 in
-        let pad_row = if pair then 0 else half_hex_width in
-        let row_offset = if not pair then column_offset / 2 else 0 in
+        let is_even = row mod 2 = 0 in
+        let pad_row = if is_even then 0 else half_hex_width in
+        let row_offset = if not is_even then column_offset / 2 else 0 in
         let tile_y =
           y_offset + (row * hex_height)
           - (int_of_float (float_of_int hex_height *. 0.2) * row)

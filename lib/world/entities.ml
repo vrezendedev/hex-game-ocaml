@@ -12,13 +12,16 @@ module EntityAttributes = struct
     | Wisdom
     | Charisma
 
+  let all =
+    [| Strength; Dexterity; Constitution; Intelligence; Wisdom; Charisma |]
+
   let str_color = Raylib.Color.create 192 64 0 255
 
   let dex_color = Raylib.Color.create 173 235 0 255
 
   let con_color = Raylib.Color.create 227 11 93 255
 
-  let int_color = Raylib.Color.create 0 0 128 255
+  let int_color = Raylib.Color.create 49 130 187 255
 
   let wis_color = Raylib.Color.create 153 102 204 255
 
@@ -34,14 +37,7 @@ module EntityAttributes = struct
     | Charisma -> cha_color
 
   let get_random_attribute () =
-    match Raylib.get_random_value 0 5 with
-    | 0 -> Strength
-    | 1 -> Dexterity
-    | 2 -> Constitution
-    | 3 -> Intelligence
-    | 4 -> Wisdom
-    | 5 -> Charisma
-    | _ -> Invalid
+    all.(Raylib.get_random_value 0 (Array.length all - 1))
 end
 
 module Entity = struct
@@ -93,12 +89,33 @@ module Entity = struct
 
   let is_not_same ~ea eb = ea.id <> eb.id
 
-  let move_to e x y = { e with x; y }
+  let move_to e ~x ~y = { e with x; y }
+
+  let set_interactable e v = { e with interactable = v }
+
+  let draw_text_on_entity en txt fnt_size cl =
+    let size =
+      Raylib.measure_text_ex (Raylib_text.get_font_default ()) txt fnt_size 1.
+    in
+    let width = int_of_float (Raylib.Vector2.x size)
+    and height = int_of_float (Raylib.Vector2.y size) in
+    let x = en.x - (width / 2) and y = en.y - (height / 2) in
+    Raylib.draw_text txt x y (Math.Pixel.px_from_float fnt_size) cl
 
   let rec draw el ~vec =
     Math.Vec2.set_x_y_from_int vec el.x el.y;
     match el.kind with
-    | Tile -> Graphics.Draw.hex_line vec (float_of_int el.w) el.color
+    | Tile ->
+        (Graphics.Draw.hex_line vec (float_of_int el.w) el.color;
+         match el.children with
+         | Some children ->
+             let reverse = List.rev children in
+             List.iter (fun child -> draw child ~vec) reverse
+         | None -> ());
+        Raylib.draw_circle el.x el.y 12. Raylib.Color.black;
+        draw_text_on_entity el
+          (string_of_int (get_children_count el))
+          18. Raylib.Color.white
     | Hex ->
         Graphics.Draw.hex vec (float_of_int el.w)
           (EntityAttributes.get_attribute_color el.attribute);

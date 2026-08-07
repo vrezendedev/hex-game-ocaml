@@ -1,4 +1,6 @@
 module Unit : Game.GameUnit = struct
+  let buttons_amount = 1
+
   let get_menu_button_label = function 0 -> Some "Play" | _ -> None
 
   let load (s : Game.State.t) =
@@ -17,7 +19,7 @@ module Unit : Game.GameUnit = struct
            ~label:(get_menu_button_label i) ~font_size:16
            ~font_color:Raylib.Color.white)
     in
-    Flow.Repeat.fold 1 s add_button |> Game.State.to_ongoing
+    Flow.Repeat.fold buttons_amount s add_button |> Game.State.to_ongoing
 
   let refresh (s : Game.State.t) = Game.State.reset_ui s |> load
 
