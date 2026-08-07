@@ -1,5 +1,6 @@
 _opam/
 _build/
+_dist/
 
 *.byte
 *.native

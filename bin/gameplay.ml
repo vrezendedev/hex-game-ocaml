@@ -1,15 +1,17 @@
 module Unit : Game.GameUnit = struct
   let children_y_offset = -5
 
-  let availables_count = 5
+  let placeables_count = 5
 
-  let availables_x_gap = 12
+  let placeables_x_gap = 12
 
-  let board_length = 5
+  let board_columns = 5
 
-  let min_stack_size = 1
+  let min_placeables_stack_size = 1
 
-  let max_stack_size = 4
+  let max_placeables_stack_size = 4
+
+  let max_stack_size_to_clear = 10
 
   let board_hover_color = Raylib.Color.red
 
@@ -44,7 +46,7 @@ module Unit : Game.GameUnit = struct
 
   let add_hex (s : Game.State.t) ~children ~attribute ~interactable ~x ~y =
     Game.State.add_to_available s
-      (create_hex ~id:(List.length s.availables) ~children ~attribute
+      (create_hex ~id:(List.length s.placeables) ~children ~attribute
          ~interactable ~x ~y)
 
   let create_childless_hex_stack s x y =
@@ -71,28 +73,31 @@ module Unit : Game.GameUnit = struct
       ~interactable:true ~x ~y
 
   let create_hex_stack s x y =
-    let amount = Raylib.get_random_value min_stack_size max_stack_size in
+    let amount =
+      Raylib.get_random_value min_placeables_stack_size
+        max_placeables_stack_size
+    in
     if amount <= 1 then create_childless_hex_stack s x y
     else create_kindred_hex_stack s x y amount
 
-  let create_availables (s : Game.State.t) =
+  let create_placeables (s : Game.State.t) =
     let x = Boards.hex_width
     and y = Raylib.get_render_height () - Boards.hex_height in
-    Flow.Repeat.fold availables_count s (fun s i ->
-        let final_x = x + (i * (Boards.hex_width + availables_x_gap)) in
+    Flow.Repeat.fold placeables_count s (fun s i ->
+        let final_x = x + (i * (Boards.hex_width + placeables_x_gap)) in
         create_hex_stack s final_x y)
 
   let hovered_tile (s : Game.State.t) =
     Option.bind s.board (fun board ->
         get_hovered_entity board |> Option.map (fun tile -> (board, tile)))
 
+  let get_focused_stack (focused : World.Entities.Entity.t) =
+    match focused.children with
+    | Some children -> focused :: children
+    | None -> [ focused ]
+
   let stack_onto_tile (tile : World.Entities.Entity.t)
-      (focused : World.Entities.Entity.t) =
-    let stack =
-      match focused.children with
-      | Some children -> focused :: children
-      | None -> [ focused ]
-    in
+      (stack : World.Entities.Entity.t list) =
     let placed =
       List.mapi
         (fun i en ->
@@ -100,7 +105,7 @@ module Unit : Game.GameUnit = struct
             World.Entities.Entity.move_to { en with id = i } ~x:tile.x ~y:tile.y
           in
           World.Entities.Entity.set_interactable moved false)
-        stack
+        (Collections.Lst.append_opt tile.children stack)
     in
     { tile with children = Some placed }
 
@@ -108,37 +113,176 @@ module Unit : Game.GameUnit = struct
     match hovered_tile s with
     | Some (board, tile) when World.Entities.Entity.get_children_count tile = 0
       ->
-        let tile_as_parent = stack_onto_tile tile focused in
+        let tile_as_parent = stack_onto_tile tile (get_focused_stack focused) in
         let is_same = World.Entities.Entity.is_same ~ea:tile_as_parent in
-        let availables =
+        let placeables =
           List.filter
             (World.Entities.Entity.is_not_same ~ea:focused)
-            s.availables
+            s.placeables
         in
         let board =
           List.map (fun en -> if is_same en then tile_as_parent else en) board
         in
-        { s with availables; board = Some board; focused_entity = None }
-    | _ -> drop_focus s
+        ( Some tile_as_parent,
+          { s with placeables; board = Some board; focused_entity = None } )
+    | _ -> (None, drop_focus s)
 
-  let attempt_to_merge (s : Game.State.t) =
-    match hovered_tile s with Some (_board, _tile) -> s | None -> s
+  let contains_multiple_attributes (en : World.Entities.Entity.t) =
+    match en.children with
+    | None -> false
+    | Some _ ->
+        World.Entities.Entity.map_children_attributes en
+        |> Collections.Lst.are_all_equal |> not
 
-  let handle_availables (s : Game.State.t) =
+  let find_neighbors_of_attribute en board cols att =
+    let of_attribute (e : World.Entities.Entity.t) =
+      match e.children with
+      | Some children ->
+          (not (contains_multiple_attributes e))
+          && (List.hd children).attribute = att
+      | None -> false
+    in
+    Boards.get_neighbors en board cols |> List.filter of_attribute
+
+  let get_children_of_attribute children att =
+    let of_attribute (e : World.Entities.Entity.t) = e.attribute = att in
+    ( List.take_while of_attribute children,
+      List.drop_while of_attribute children )
+
+  let get_hd_attribute children =
+    List.hd children |> World.Entities.Entity.get_entity_attribute
+
+  let attempt_transfer_to_neighbor (tile : World.Entities.Entity.t) board
+      (s : Game.State.t) =
+    match tile.children with
+    | Some children -> begin
+        let target_attribute = get_hd_attribute children in
+        let neighbors =
+          find_neighbors_of_attribute tile board board_columns target_attribute
+        in
+        match neighbors with
+        | [] -> s
+        | _ ->
+            let by_children_count (a : World.Entities.Entity.t)
+                (b : World.Entities.Entity.t) =
+              compare
+                (World.Entities.Entity.get_children_count a)
+                (World.Entities.Entity.get_children_count b)
+            in
+            let target_neighbor =
+              List.sort by_children_count neighbors |> List.hd
+            in
+            let stack, rest =
+              get_children_of_attribute children target_attribute
+            in
+            let from_tile =
+              { tile with children = (if rest = [] then None else Some rest) }
+            in
+            let to_tile = stack_onto_tile target_neighbor stack in
+            let board =
+              Some
+                (List.map
+                   (fun en ->
+                     let is_same = World.Entities.Entity.is_same ~ea:en in
+                     if is_same from_tile then from_tile
+                     else if is_same to_tile then to_tile
+                     else en)
+                   board)
+            in
+            { s with board }
+      end
+    | None -> s
+
+  let attempt_transfer_from_neighbors (tile : World.Entities.Entity.t) board
+      (s : Game.State.t) =
+    match tile.children with
+    | Some children ->
+        let target_attribute = get_hd_attribute children in
+        let neighbors = Boards.get_neighbors tile board board_columns in
+        let is_placed = World.Entities.Entity.is_same ~ea:tile in
+        List.fold_left
+          (fun (updt_state : Game.State.t) (neighbor : World.Entities.Entity.t)
+             ->
+            match (updt_state.board, neighbor.children) with
+            | Some updt_board, Some neighbor_children -> begin
+                let updt_tile = List.find is_placed updt_board in
+                match
+                  get_children_of_attribute neighbor_children target_attribute
+                with
+                | [], _ -> updt_state
+                | stack, rest ->
+                    let (from_tile : World.Entities.Entity.t) =
+                      {
+                        neighbor with
+                        children = (if rest = [] then None else Some rest);
+                      }
+                    in
+                    let to_tile = stack_onto_tile updt_tile stack in
+                    let is_neighbor =
+                      World.Entities.Entity.is_same ~ea:neighbor
+                    in
+                    let new_board =
+                      Some
+                        (List.map
+                           (fun en ->
+                             if is_neighbor en then from_tile
+                             else if is_placed en then to_tile
+                             else en)
+                           updt_board)
+                    in
+                    { updt_state with board = new_board }
+              end
+            | _ -> updt_state)
+          s neighbors
+    | None -> s
+
+  let attempt_to_merge (tile : World.Entities.Entity.t option)
+      (s : Game.State.t) =
+    match (tile, s.board) with
+    | Some tile, Some board ->
+        if contains_multiple_attributes tile then
+          attempt_transfer_to_neighbor tile board s
+        else attempt_transfer_from_neighbors tile board s
+    | _ -> s
+
+  let handle_placeables (s : Game.State.t) =
     match s.focused_entity with
     | Some focused ->
         if Raylib.is_mouse_button_down Raylib.MouseButton.Left then
           { s with focused_entity = Some (move_to_mouse_pos focused) }
-        else attempt_to_place_hex s focused
+        else
+          let tile, state = attempt_to_place_hex s focused in
+          attempt_to_merge tile state
     | None ->
         if Raylib.is_mouse_button_pressed Raylib.MouseButton.Left then
-          { s with focused_entity = get_hovered_entity s.availables }
+          { s with focused_entity = get_hovered_entity s.placeables }
         else s
 
-  let update_availables (s : Game.State.t) =
-    match s.availables with
-    | [] -> create_availables s
-    | _ -> handle_availables s
+  let attempt_to_clear_stack (s : Game.State.t) =
+    match s.board with
+    | Some board ->
+        let board =
+          Some
+            (List.map
+               (fun en ->
+                 if
+                   World.Entities.Entity.get_children_count en
+                   < max_stack_size_to_clear
+                 then en
+                 else if not (contains_multiple_attributes en) then
+                   match en.children with
+                   | Some children -> { en with children = None }
+                   | None -> en
+                 else en)
+               board)
+        in
+        { s with board }
+    | None -> s
+
+  let update_placeables (s : Game.State.t) =
+    match s.placeables with
+    | [] -> create_placeables s
+    | _ -> handle_placeables s |> attempt_to_clear_stack
 
   let expand_children (tile : World.Entities.Entity.t) children =
     List.mapi
@@ -183,10 +327,25 @@ module Unit : Game.GameUnit = struct
     in
     { s with board = Some (List.map update_tile board) }
 
+  let are_any_tile_available (s : Game.State.t) =
+    match s.board with
+    | Some board ->
+        let is_available (e : World.Entities.Entity.t) =
+          match e.children with
+          | Some (_ :: _) -> false
+          | None | Some [] -> true
+        in
+        List.exists is_available board
+    | None -> false
+
+  let update_game_conditions (s : Game.State.t) =
+    if are_any_tile_available s then s
+    else Game.State.create_state Game.Contexts.Menu
+
   let init_board (s : Game.State.t) =
     let x_offset = Boards.hex_width
-    and y_offset = Boards.get_board_centralized_y board_length in
-    Boards.square_board s board_length ~x_offset ~y_offset
+    and y_offset = Boards.get_board_centralized_y board_columns in
+    Boards.square_board s board_columns ~x_offset ~y_offset
 
   let update_board (s : Game.State.t) =
     match s.board with
@@ -197,7 +356,8 @@ module Unit : Game.GameUnit = struct
 
   let refresh (s : Game.State.t) = Game.State.to_ongoing s
 
-  let ongoing (s : Game.State.t) = update_availables s |> update_board
+  let ongoing (s : Game.State.t) =
+    update_placeables s |> update_board |> update_game_conditions
 
   let update (s : Game.State.t) =
     match s.ctx_state with
@@ -210,8 +370,8 @@ module Unit : Game.GameUnit = struct
   let stack_entities (e : World.Entities.Entity.t) =
     match e.children with Some children -> e :: children | None -> [ e ]
 
-  let draw_availables draw availables =
-    availables |> List.concat_map stack_entities |> List.rev |> List.iter draw
+  let draw_placeables draw placeables =
+    placeables |> List.concat_map stack_entities |> List.rev |> List.iter draw
 
   let draw (s : Game.State.t) =
     let origin = Raylib.Vector2.create 0. 0. in
@@ -219,9 +379,9 @@ module Unit : Game.GameUnit = struct
     draw_board draw_entity s.board;
     match s.focused_entity with
     | Some focused ->
-        s.availables
+        s.placeables
         |> List.filter (World.Entities.Entity.is_not_same ~ea:focused)
-        |> draw_availables draw_entity;
+        |> draw_placeables draw_entity;
         draw_entity focused
-    | None -> draw_availables draw_entity s.availables
+    | None -> draw_placeables draw_entity s.placeables
 end

@@ -13,8 +13,7 @@ module State = struct
     pressed_element : World.Ui.Element.t option;
     elements : World.Ui.Element.t list;
     board : World.Entities.Entity.t list option;
-    board_length : int;
-    availables : World.Entities.Entity.t list;
+    placeables : World.Entities.Entity.t list;
     focused_entity : World.Entities.Entity.t option;
   }
 
@@ -25,8 +24,7 @@ module State = struct
       pressed_element = None;
       elements = [];
       board = None;
-      board_length = 0;
-      availables = [];
+      placeables = [];
       focused_entity = None;
     }
 
@@ -45,7 +43,7 @@ module State = struct
     | Some lst -> { s with board = Some (e :: lst) }
     | None -> { s with board = Some [ e ] }
 
-  let add_to_available s e = { s with availables = e :: s.availables }
+  let add_to_available s e = { s with placeables = e :: s.placeables }
 
   let reset_ui s = { s with pressed_element = None; elements = [] }
 end
